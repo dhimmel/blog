@@ -1,11 +1,54 @@
 name: Blog
 on:
-- push
-- pull_request
+  push:
+    branches:
+    - main
+  pull_request:
+permissions:
+  contents: read
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        # avoid restoring a cache that could poison the published site
+        enable-cache: false
+    - name: Install dependencies
+      run: uv sync --locked
+    - name: Cache prek
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/prek
+        key: ${{ runner.os }}-prek-${{ hashFiles('.pre-commit-config.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-prek-
+    - name: Run prek
+      run: uv run --no-sync prek run --all-files --show-diff-on-failure --color=always
+    - name: Build site with Pelican
+      run: uv run --no-sync pelican content --settings=publishconf.py --fatal=errors
+    - name: Upload site
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: site
+        path: output/
+        if-no-files-found: error
+        # the site includes .nojekyll
+        include-hidden-files: true
+  deploy:
+    name: Deploy
+    # separate from build so dependencies never run with write access
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - name: Parameters
       id: params
@@ -13,28 +56,20 @@ jobs:
       run: |
         DATE_ISO=$(date --utc --iso)
         echo "Setting parameter date_iso=$DATE_ISO"
-        echo "date_iso=$DATE_ISO" >> $GITHUB_OUTPUT
-    - name: Checkout repository
-      uses: actions/checkout@v4
-    - name: Python
-      uses: actions/setup-python@v5
+        echo "date_iso=$DATE_ISO" >> "$GITHUB_OUTPUT"
+    - name: Download site
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        python-version: '3.13'    
-    - name: Setup uv
-      uses: astral-sh/setup-uv@v6
-    - name: Dependencies
-      run: uv sync --dev
-    - name: Pelican
-      run: uv run pelican content --settings=publishconf.py
+        name: site
+        path: output/
     - name: Deploy
-      if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.repository.fork
-      uses: peaceiris/actions-gh-pages@v4
+      uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: output
         publish_branch: gh-pages
         full_commit_message: |
           publish output on ${{ steps.params.outputs.date_iso }}
-          
+
           code version ${{ github.sha }}
           built by <${{ github.event.repository.html_url }}/actions/runs/${{ github.run_id }}>
