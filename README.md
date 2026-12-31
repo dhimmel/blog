@@ -32,6 +32,9 @@ uv run pelican --autoreload --listen
 
 # upgrade all dependencies
 uv lock --upgrade
+
+# upgrade hooks, pinned to commit hashes
+uv run prek autoupdate --freeze
 ```
 
 Deployment is done via CI.
