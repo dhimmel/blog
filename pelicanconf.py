@@ -9,7 +9,7 @@ DELETE_OUTPUT_DIRECTORY = False
 PATH = "content"
 ARTICLE_PATHS = ["posts"]
 STATIC_PATHS = ["favicon.ico"]
-EXTRA_PATH_METADATA = dict()
+EXTRA_PATH_METADATA = {}
 
 # Static files to copy from content to output
 for name in "CNAME", "404.md", ".nojekyll":
